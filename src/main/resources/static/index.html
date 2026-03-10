@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SignToSense — Sign Language Chat</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        /* ══════════════════════════════════════════════════════
+           ROOT VARIABLES & RESET
+        ══════════════════════════════════════════════════════ */
+        :root {
+            --bg:         #0a0a0f;
+            --bg2:        #111118;
+            --bg3:        #18181f;
+            --border:     #2a2a38;
+            --accent:     #6c63ff;
+            --accent2:    #ff6584;
+            --accent3:    #43e97b;
+            --accent4:    #f7971e;
+            --text:       #e8e8f0;
+            --text-muted: #6b6b80;
+            --sign-bg:    rgba(108, 99, 255, 0.12);
+            --sign-border: rgba(108, 99, 255, 0.4);
+            --radius:     12px;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        html, body {
+            height: 100%;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Space Mono', monospace;
+            font-size: 13px;
+            overflow: hidden;
+        }
+
+        /* ══════════════════════════════════════════════════════
+           LOGIN OVERLAY
+        ══════════════════════════════════════════════════════ */
+        #login-overlay {
+            position: fixed; inset: 0; z-index: 999;
+            background: var(--bg);
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        .login-card {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 48px 40px;
+            width: 380px;
+            text-align: center;
+            box-shadow: 0 0 60px rgba(108, 99, 255, 0.15);
+        }
+
+        .login-card .logo {
+            font-family: 'Syne', sans-serif;
+            font-size: 27px;
+            font-weight: 800;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 8px;
+        }
+
+        .login-card .tagline {
+            color: var(--text-muted);
+            font-size: 11px;
+            margin-bottom: 36px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .login-card input {
+            width: 100%;
+            background: var(--bg3);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 14px 16px;
+            color: var(--text);
+            font-family: 'Space Mono', monospace;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s;
+            margin-bottom: 16px;
+        }
+
+        .login-card input:focus { border-color: var(--accent); }
+
+        .login-card button {
+            width: 100%;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            border: none; border-radius: var(--radius);
+            padding: 14px;
+            color: #fff;
+            font-family: 'Syne', sans-serif;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: opacity 0.2s, transform 0.1s;
+        }
+
+        .login-card button:hover { opacity: 0.9; transform: translateY(-1px); }
+        .login-card button:active { transform: translateY(0); }
+
+        /* ══════════════════════════════════════════════════════
+           MAIN APP LAYOUT
+        ══════════════════════════════════════════════════════ */
+        #app {
+            display: none;
+            height: 100vh;
+            display: none;
+            flex-direction: column;
+        }
+
+        /* Top bar */
+        .topbar {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 20px;
+            height: 52px;
+            background: var(--bg2);
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+
+        .topbar-logo {
+            font-family: 'Syne', sans-serif;
+            font-size: 20px;
+            font-weight: 800;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .topbar-info {
+            display: flex; align-items: center; gap: 16px;
+        }
+
+        .online-badge {
+            display: flex; align-items: center; gap: 6px;
+            background: rgba(67, 233, 123, 0.1);
+            border: 1px solid rgba(67, 233, 123, 0.3);
+            border-radius: 20px;
+            padding: 4px 12px;
+            font-size: 11px;
+            color: var(--accent3);
+        }
+
+        .online-dot {
+            width: 7px; height: 7px; border-radius: 50%;
+            background: var(--accent3);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .user-badge {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        /* Content area */
+        .main-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* ══════════════════════════════════════════════════════
+           LEFT PANEL — VIDEO + SIGN LANGUAGE
+        ══════════════════════════════════════════════════════ */
+        .left-panel {
+            width: 360px;
+            min-width: 320px;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid var(--border);
+            background: var(--bg2);
+            flex-shrink: 0;
+        }
+
+        .panel-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .panel-title {
+            font-family: 'Syne', sans-serif;
+            font-weight: 700;
+            font-size: 12px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+        }
+
+        /* Webcam */
+        .video-container {
+            position: relative;
+            background: #000;
+            aspect-ratio: 4/3;
+            overflow: hidden;
+        }
+
+        #webcam {
+            width: 100%; height: 100%;
+            object-fit: cover;
+            display: block;
+            transform: scaleX(-1); /* Mirror effect */
+        }
+
+        #canvas-capture { display: none; }
+
+        .video-overlay {
+            position: absolute; inset: 0;
+            display: flex; align-items: center; justify-content: center;
+            background: rgba(0,0,0,0.7);
+            flex-direction: column; gap: 12px;
+        }
+
+        .video-placeholder-icon { font-size: 48px; opacity: 0.4; }
+
+        .video-placeholder-text {
+            font-size: 12px; color: var(--text-muted); text-align: center;
+        }
+
+        /* Video controls */
+        .video-controls {
+            display: flex; gap: 8px; padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .btn {
+            flex: 1;
+            display: flex; align-items: center; justify-content: center; gap: 6px;
+            padding: 9px 12px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            background: var(--bg3);
+            color: var(--text);
+            font-family: 'Space Mono', monospace;
+            font-size: 11px;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .btn:hover { border-color: var(--accent); color: var(--accent); }
+
+        .btn.active {
+            background: rgba(108, 99, 255, 0.15);
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .btn.danger.active {
+            background: rgba(255, 101, 132, 0.15);
+            border-color: var(--accent2);
+            color: var(--accent2);
+        }
+
+        .btn-scan {
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            border-color: transparent;
+            color: #fff;
+        }
+
+        .btn-scan:hover { opacity: 0.85; border-color: transparent; color: #fff; }
+        .btn-scan:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        /* Sign language result box */
+        .sign-result-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .sign-result-label {
+            font-size: 10px;
+            color: var(--text-muted);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .sign-result-box {
+            background: var(--sign-bg);
+            border: 1px solid var(--sign-border);
+            border-radius: var(--radius);
+            padding: 14px;
+            min-height: 80px;
+            transition: all 0.3s;
+        }
+
+        .sign-result-box.has-result {
+            border-color: var(--accent);
+            box-shadow: 0 0 20px rgba(108, 99, 255, 0.15);
+        }
+
+        .sign-gesture-tag {
+            display: inline-block;
+            background: rgba(108, 99, 255, 0.2);
+            border: 1px solid rgba(108, 99, 255, 0.4);
+            border-radius: 4px;
+            padding: 2px 8px;
+            font-size: 10px;
+            color: var(--accent);
+            margin-bottom: 8px;
+        }
+
+        .sign-translation {
+            font-family: 'Syne', sans-serif;
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text);
+            line-height: 1.5;
+        }
+
+        .sign-placeholder {
+            color: var(--text-muted);
+            font-size: 12px;
+            font-style: italic;
+        }
+
+        .sign-status {
+            font-size: 11px;
+            color: var(--text-muted);
+            display: flex; align-items: center; gap: 6px;
+        }
+
+        .status-spinner {
+            width: 12px; height: 12px;
+            border: 2px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Auto-scan toggle */
+        .auto-scan-row {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 16px 12px;
+        }
+
+        .auto-scan-label { font-size: 11px; color: var(--text-muted); }
+
+        .toggle {
+            width: 36px; height: 20px;
+            background: var(--bg3);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            cursor: pointer;
+            position: relative;
+            transition: background 0.2s;
+        }
+
+        .toggle.on { background: var(--accent); border-color: var(--accent); }
+
+        .toggle::after {
+            content: '';
+            position: absolute;
+            top: 2px; left: 2px;
+            width: 14px; height: 14px;
+            background: #fff;
+            border-radius: 50%;
+            transition: left 0.2s;
+        }
+
+        .toggle.on::after { left: 18px; }
+
+        /* ══════════════════════════════════════════════════════
+           RIGHT PANEL — CHAT
+        ══════════════════════════════════════════════════════ */
+        .right-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Chat messages */
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .chat-messages::-webkit-scrollbar { width: 4px; }
+        .chat-messages::-webkit-scrollbar-track { background: transparent; }
+        .chat-messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+        /* Message types */
+        .msg {
+            display: flex;
+            gap: 10px;
+            max-width: 85%;
+            animation: fadeSlide 0.25s ease;
+        }
+
+        @keyframes fadeSlide {
+            from { opacity: 0; transform: translateY(8px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .msg.own { align-self: flex-end; flex-direction: row-reverse; }
+        .msg.other { align-self: flex-start; }
+        .msg.system { align-self: center; max-width: 100%; }
+        .msg.join, .msg.leave { align-self: center; max-width: 100%; }
+
+        .msg-avatar {
+            width: 32px; height: 32px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-family: 'Syne', sans-serif;
+            font-weight: 700;
+            font-size: 13px;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+
+        .msg-body { display: flex; flex-direction: column; gap: 3px; }
+
+        .msg-header {
+            display: flex; align-items: baseline; gap: 8px;
+        }
+
+        .msg.own .msg-header { flex-direction: row-reverse; }
+
+        .msg-sender { font-weight: 700; font-size: 11px; }
+        .msg-time { font-size: 10px; color: var(--text-muted); }
+
+        .msg-bubble {
+            padding: 9px 13px;
+            border-radius: 12px;
+            line-height: 1.5;
+            font-size: 13px;
+            word-break: break-word;
+        }
+
+        /* Regular chat */
+        .msg.own .msg-bubble {
+            background: linear-gradient(135deg, var(--accent), #8b5cf6);
+            color: #fff;
+            border-bottom-right-radius: 4px;
+        }
+
+        .msg.other .msg-bubble {
+            background: var(--bg3);
+            border: 1px solid var(--border);
+            color: var(--text);
+            border-bottom-left-radius: 4px;
+        }
+
+        /* Sign language messages get special styling */
+        .msg.sign-msg .msg-bubble {
+            background: var(--sign-bg);
+            border: 1px solid var(--sign-border) !important;
+            color: var(--text);
+        }
+
+        .msg.own.sign-msg .msg-bubble {
+            background: rgba(108, 99, 255, 0.25);
+            border: 1px solid var(--accent) !important;
+            color: var(--text);
+        }
+
+        .sign-badge {
+            display: inline-flex; align-items: center; gap: 4px;
+            font-size: 10px;
+            color: var(--accent);
+            margin-bottom: 4px;
+        }
+
+        .sign-badge-dot {
+            width: 6px; height: 6px; border-radius: 50%;
+            background: var(--accent);
+        }
+
+        /* System messages */
+        .msg.system .msg-bubble, .msg.join .msg-bubble, .msg.leave .msg-bubble {
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 11px;
+            padding: 4px 12px;
+            border-radius: 20px;
+            border: 1px solid var(--border);
+            text-align: center;
+        }
+
+        .msg.join .msg-bubble { color: var(--accent3); border-color: rgba(67,233,123,0.3); }
+        .msg.leave .msg-bubble { color: var(--accent2); border-color: rgba(255,101,132,0.3); }
+
+        /* Chat input area */
+        .chat-input-area {
+            padding: 12px 16px;
+            background: var(--bg2);
+            border-top: 1px solid var(--border);
+            display: flex;
+            gap: 8px;
+            align-items: flex-end;
+        }
+
+        #chat-input {
+            flex: 1;
+            background: var(--bg3);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 10px 14px;
+            color: var(--text);
+            font-family: 'Space Mono', monospace;
+            font-size: 13px;
+            resize: none;
+            min-height: 40px;
+            max-height: 120px;
+            outline: none;
+            transition: border-color 0.2s;
+            line-height: 1.5;
+        }
+
+        #chat-input:focus { border-color: var(--accent); }
+        #chat-input::placeholder { color: var(--text-muted); }
+
+        .send-btn {
+            width: 40px; height: 40px; flex-shrink: 0;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            border: none; border-radius: var(--radius);
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: opacity 0.2s, transform 0.1s;
+            color: #fff;
+            font-size: 16px;
+        }
+
+        .send-btn:hover { opacity: 0.85; transform: scale(1.05); }
+        .send-btn:active { transform: scale(0.95); }
+
+        /* ══════════════════════════════════════════════════════
+           NOTIFICATION TOAST
+        ══════════════════════════════════════════════════════ */
+        #toast {
+            position: fixed; bottom: 24px; right: 24px;
+            background: var(--bg3); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 12px 18px;
+            font-size: 12px; color: var(--text);
+            opacity: 0; transform: translateY(8px);
+            transition: all 0.25s; pointer-events: none;
+            z-index: 100;
+            max-width: 280px;
+        }
+
+        #toast.show { opacity: 1; transform: translateY(0); }
+        #toast.success { border-color: rgba(67,233,123,0.4); color: var(--accent3); }
+        #toast.error { border-color: rgba(255,101,132,0.4); color: var(--accent2); }
+
+        /* Scrollbar */
+        .sign-result-area::-webkit-scrollbar { width: 4px; }
+        .sign-result-area::-webkit-scrollbar-track { background: transparent; }
+        .sign-result-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════
+     LOGIN OVERLAY
+═══════════════════════════════════════════════════════════ -->
+<div id="login-overlay">
+    <div class="login-card">
+        <div class="logo">SignToSense</div>
+        <div class="tagline">Real-time Sign Language Chat</div>
+        <input type="text" id="username-input" placeholder="Enter your display name…" maxlength="20" />
+        <button onclick="joinChat()">Join Conversation →</button>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     MAIN APP
+═══════════════════════════════════════════════════════════ -->
+<div id="app">
+
+    <!-- Topbar -->
+    <div class="topbar">
+        <div class="topbar-logo">SignToSense</div>
+        <div class="topbar-info">
+            <div class="online-badge">
+                <div class="online-dot"></div>
+                <span id="online-count">0</span> online
+            </div>
+            <div class="user-badge" id="topbar-username"></div>
+        </div>
+    </div>
+
+    <!-- Main content -->
+    <div class="main-content">
+
+        <!-- ─── LEFT PANEL: Webcam + Sign Language ─── -->
+        <div class="left-panel">
+            <div class="panel-header">
+                <div class="panel-title">🤟 Sign Language</div>
+            </div>
+
+            <!-- Video -->
+            <div class="video-container">
+                <video id="webcam" autoplay muted playsinline></video>
+                <canvas id="canvas-capture"></canvas>
+                <div class="video-overlay" id="video-overlay">
+                    <div class="video-placeholder-icon">📷</div>
+                    <div class="video-placeholder-text">Click "Start Camera"<br>to enable your webcam</div>
+                </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="video-controls">
+                <button class="btn" id="cam-btn" onclick="toggleCamera()">▶ Start Camera</button>
+                <button class="btn btn-scan" id="scan-btn" onclick="detectGesture()" disabled>🤟 Detect</button>
+                <button class="btn" id="cam-btn" onclick="sendToChat()">Accept & Send</button>
+                
+            </div>
+
+            <!-- Auto-scan toggle -->
+            <div class="auto-scan-row">
+                <span class="auto-scan-label">Auto-Detect (every 3s)</span>
+                <div class="toggle" id="auto-toggle" onclick="toggleAutoScan()"></div>
+            </div>
+
+            <!-- Result area -->
+            <div class="sign-result-area">
+            <button class="btn" id="cam-btn" onclick="clearMsg()">clear</button>
+                <div class="sign-result-label">LLM Translation</div>
+                <div class="sign-result-box" id="sign-result-box">
+                    <div class="sign-placeholder">Show a hand gesture to the camera and press Detect…</div>
+                </div>
+                <div class="sign-status" id="sign-status"></div>
+
+                <div style="margin-top:8px; padding: 12px; background: rgba(247,151,30,0.08); border: 1px solid rgba(247,151,30,0.2); border-radius: 10px;">
+                    <div style="font-size: 10px; color: #f7971e; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px;">Gesture Examples</div>
+                    <div style="font-size: 10px; color: var(--text-muted); line-height: 1.8;">
+                        👍 Thumbs Up → "Yes, I am OK!"<br>
+                        ✌️ Peace Sign → "Peace & love!"<br>
+                        🤚 Open Palm → "Please wait."<br>
+                        👋 Wave → "Hello there!"<br>
+                        👊 Fist → "Stay strong!"<br>
+                        🤞 Crossed Fingers → "Best of luck!"<br>
+                        🤙 Call Me → "Call me soon!"
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ─── RIGHT PANEL: Chat ─── -->
+        <div class="right-panel">
+            <div class="panel-header">
+                <div class="panel-title">💬 Chat Room</div>
+            </div>
+
+            <div class="chat-messages" id="chat-messages">
+                <div class="msg system">
+                    <div class="msg-bubble">Welcome to SignToSense! Use hand gestures or type to communicate.</div>
+                </div>
+            </div>
+
+            <div class="chat-input-area">
+                <textarea id="chat-input"
+                          placeholder="Type a message… (Enter to send)"
+                          rows="1"
+                          onkeydown="handleInputKey(event)"
+                          oninput="autoResize(this)"></textarea>
+                <button class="send-btn" onclick="sendTextMessage()" id="main_send_button">➤</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     JAVASCRIPT
+═══════════════════════════════════════════════════════════ -->
+<script>
+    // ── State ──────────────────────────────────────────────────────────────────
+    let ws         = null;
+    let myUsername = '';
+    let myUserId   = '';
+    let stream     = null;
+    let cameraOn   = false;
+    let autoScan   = false;
+    let autoScanInterval = null;
+    let scanning   = false;
+
+    // ── Login ──────────────────────────────────────────────────────────────────
+    document.getElementById('username-input').addEventListener('keydown', e => {
+        if (e.key === 'Enter') joinChat();
+    });
+
+    function joinChat() {
+        const input = document.getElementById('username-input').value.trim();
+        if (!input) { showToast('Please enter a display name', 'error'); return; }
+
+        myUsername = input;
+        myUserId   = 'user_' + Math.random().toString(36).substr(2, 8);
+
+        document.getElementById('topbar-username').textContent = myUsername;
+        document.getElementById('login-overlay').style.display = 'none';
+        document.getElementById('app').style.display = 'flex';
+
+        connectWebSocket();
+    }
+
+    // ── WebSocket ──────────────────────────────────────────────────────────────
+    function connectWebSocket() {
+        const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
+        const wsUrl    = `${protocol}://${location.host}/ws/chat`;
+
+        ws = new WebSocket(wsUrl);
+
+        ws.onopen = () => {
+            console.log('WebSocket connected');
+            ws.send(JSON.stringify({
+                type: 'JOIN',
+                username: myUsername,
+                userId:   myUserId
+            }));
+        };
+
+        ws.onmessage = (event) => {
+            const msg = JSON.parse(event.data);
+            renderMessage(msg);
+            updateOnlineCount();
+        };
+
+        ws.onclose = () => {
+            console.log('WebSocket closed, reconnecting in 3s…');
+            showToast('Connection lost, reconnecting…', 'error');
+            setTimeout(connectWebSocket, 3000);
+        };
+
+        ws.onerror = (err) => {
+            console.error('WebSocket error:', err);
+        };
+    }
+
+    function updateOnlineCount() {
+        fetch('/api/chat/users/count')
+            .then(r => r.json())
+            .then(d => {
+                document.getElementById('online-count').textContent = d.onlineCount || '—';
+            })
+            .catch(() => {});
+    }
+    
+    
+
+    // ── Render Chat Messages ────────────────────────────────────────────────────
+    function renderMessage(msg) {
+        const container = document.getElementById('chat-messages');
+        const isOwn     = msg.userId === myUserId;
+
+        const div = document.createElement('div');
+        div.className = `msg ${isOwn ? 'own' : 'other'}`;
+
+        // Override for system/join/leave
+        if (msg.type === 'SYSTEM') {
+            div.className = 'msg system';
+            div.innerHTML = `<div class="msg-bubble">${escapeHtml(msg.content)}</div>`;
+            container.appendChild(div);
+            scrollToBottom();
+            return;
+        }
+        if (msg.type === 'JOIN') {
+            div.className = 'msg join';
+            div.innerHTML = `<div class="msg-bubble">🟢 ${escapeHtml(msg.content)}</div>`;
+            container.appendChild(div);
+            scrollToBottom();
+            return;
+        }
+        if (msg.type === 'LEAVE') {
+            div.className = 'msg leave';
+            div.innerHTML = `<div class="msg-bubble">🔴 ${escapeHtml(msg.content)}</div>`;
+            container.appendChild(div);
+            scrollToBottom();
+            return;
+        }
+
+        // Sign language message
+        if (msg.type === 'SIGN_LANGUAGE') {
+            div.classList.add('sign-msg');
+        }
+
+        // Build avatar color from username
+        const avatarColor = stringToColor(msg.sender || 'U');
+        const initial     = (msg.sender || 'U')[0].toUpperCase();
+
+        let bubbleContent = '';
+        if (msg.type === 'SIGN_LANGUAGE') {
+            bubbleContent = `
+                <div class="sign-badge">
+                    <div class="sign-badge-dot"></div>
+                    🤟 ${escapeHtml(msg.originalGesture || 'Sign Language')}
+                </div>
+                <div>${escapeHtml(msg.content)}</div>
+            `;
+        } else {
+            bubbleContent = escapeHtml(msg.content);
+        }
+
+        div.innerHTML = `
+            <div class="msg-avatar" style="background:${avatarColor}20; border: 1px solid ${avatarColor}40; color:${avatarColor}">
+                ${initial}
+            </div>
+            <div class="msg-body">
+                <div class="msg-header">
+                    <span class="msg-sender" style="color:${avatarColor}">${escapeHtml(msg.sender || 'Unknown')}</span>
+                    <span class="msg-time">${msg.timestamp || ''}</span>
+                </div>
+                <div class="msg-bubble">${bubbleContent}</div>
+            </div>
+        `;
+
+        container.appendChild(div);
+        scrollToBottom();
+        if(!isOwn){
+        createSpeech(msg.content,msg.sender);
+        }
+    }
+    
+    // audion sound for chat messages
+    function createSpeech(senderText,sender)
+	{
+		var textVal=escapeHtml(senderText);
+		var senderName=escapeHtml(sender);
+		const synth = window.speechSynthesis;
+		const textToSpeak = "Message received from "+senderName+"  "+textVal;
+		
+		if ('speechSynthesis' in window) {
+		  const utterance = new SpeechSynthesisUtterance(textToSpeak);
+		  synth.speak(utterance);
+		} else {
+		  console.error("Text-to-speech not supported in this browser.");
+		  alert("Sorry, your browser doesn't support text to speech!");
+		}
+
+    }
+
+    // ── Text Chat ──────────────────────────────────────────────────────────────
+    function sendTextMessage() {
+        const input   = document.getElementById('chat-input');
+        const content = input.value.trim();
+        if (!content || !ws || ws.readyState !== WebSocket.OPEN) return;
+
+        ws.send(JSON.stringify({
+            type:    'CHAT',
+            content: content
+        }));
+
+        input.value = '';
+        input.style.height = '40px';
+    }
+
+    function handleInputKey(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendTextMessage();
+        }
+    }
+
+    function autoResize(el) {
+        el.style.height = '40px';
+        el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+    }
+
+    // ── Camera ─────────────────────────────────────────────────────────────────
+    async function toggleCamera() {
+        if (cameraOn) {
+            stopCamera();
+        } else {
+            await startCamera();
+        }
+    }
+
+    async function startCamera() {
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: { width: 640, height: 480, facingMode: 'user' },
+                audio: false
+            });
+
+            const video   = document.getElementById('webcam');
+            video.srcObject = stream;
+            await video.play();
+
+            document.getElementById('video-overlay').style.display = 'none';
+            document.getElementById('cam-btn').textContent = '⏹ Stop Camera';
+            document.getElementById('cam-btn').classList.add('active', 'danger');
+            document.getElementById('scan-btn').disabled = false;
+            cameraOn = true;
+
+            showToast('Camera started!', 'success');
+        } catch (err) {
+            console.error('Camera error:', err);
+            showToast('Camera access denied: ' + err.message, 'error');
+        }
+    }
+
+    function stopCamera() {
+        if (stream) {
+            stream.getTracks().forEach(t => t.stop());
+            stream = null;
+        }
+
+        const video = document.getElementById('webcam');
+        video.srcObject = null;
+
+        document.getElementById('video-overlay').style.display = 'flex';
+        document.getElementById('cam-btn').textContent = '▶ Start Camera';
+        document.getElementById('cam-btn').classList.remove('active', 'danger');
+        document.getElementById('scan-btn').disabled = true;
+
+        cameraOn = false;
+        stopAutoScan();
+        showToast('Camera stopped.', '');
+    }
+
+    // ── Sign Language Detection ─────────────────────────────────────────────────
+    async function detectGesture() {
+        if (!cameraOn || scanning) return;
+ //alert("test0");
+        scanning = true;
+        const statusEl   = document.getElementById('sign-status');
+        const resultBox  = document.getElementById('sign-result-box');
+        const scanBtn    = document.getElementById('scan-btn');
+
+        scanBtn.disabled = true;
+        statusEl.innerHTML = `<div class="status-spinner"></div> Analyzing gesture via GPT-4o…`;
+        resultBox.classList.remove('has-result');
+
+        try {
+            // Capture frame from webcam
+            const imageData = captureFrame();
+            if (!imageData) throw new Error('Failed to capture frame');
+
+            // Call the Spring Boot endpoint
+            const response = await fetch('/api/sign-language/detect', {
+                method:  'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    imageData: imageData,
+                    username:  myUsername,
+                    userId:    myUserId
+                })
+            });
+
+            const result = await response.json();
+
+            if (result.success && result.translatedMessage &&
+                result.translatedMessage !== 'No gesture detected') {
+			//alert("test1");
+                // Show result in left panel
+                resultBox.classList.add('has-result');
+                resultBox.innerHTML = `
+                    <div class="sign-gesture-tag">🤟 ${escapeHtml(result.gestureDescription)}</div>
+                    <div class="sign-translation" id="sign_mssg">"${escapeHtml(result.translatedMessage)}"</div>
+                `;
+               // alert("test2");
+                statusEl.innerHTML = `✓ Sent to chat room`;
+                showToast(`Gesture: ${result.gestureDescription}`, 'success');
+                //alert("test3");
+
+            } else if (result.translatedMessage === 'No gesture detected') {
+                resultBox.innerHTML = `<div class="sign-placeholder">No gesture detected. Try showing a hand gesture clearly.</div>`;
+                statusEl.innerHTML = `No gesture found.`;
+            } else {
+                throw new Error(result.error || 'Unknown error');
+            }
+
+        } catch (err) {
+            console.error('Detection error:', err);
+            statusEl.innerHTML = `⚠ Error: ${err.message}`;
+            showToast('Detection failed: ' + err.message, 'error');
+        } finally {
+            scanning = false;
+            scanBtn.disabled = !cameraOn;
+            setTimeout(() => { statusEl.innerHTML = ''; }, 4000);
+        }
+    }
+
+    function captureFrame() {
+        const video  = document.getElementById('webcam');
+        const canvas = document.getElementById('canvas-capture');
+
+        canvas.width  = video.videoWidth  || 640;
+        canvas.height = video.videoHeight || 480;
+
+        const ctx = canvas.getContext('2d');
+        // Mirror the canvas to match the mirrored video
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+        return canvas.toDataURL('image/jpeg', 0.8);
+    }
+
+    // ── Auto Scan ──────────────────────────────────────────────────────────────
+    function toggleAutoScan() {
+        const toggle = document.getElementById('auto-toggle');
+        autoScan = !autoScan;
+        toggle.classList.toggle('on', autoScan);
+
+        if (autoScan) {
+            if (!cameraOn) {
+                startCamera().then(() => startAutoScanInterval());
+            } else {
+                startAutoScanInterval();
+            }
+            showToast('Auto-detect ON (3s interval)', 'success');
+        } else {
+            stopAutoScan();
+            showToast('Auto-detect OFF', '');
+        }
+    }
+
+    function startAutoScanInterval() {
+        autoScanInterval = setInterval(() => {
+            if (cameraOn && !scanning) detectGesture();
+        }, 3000);
+    }
+
+    function stopAutoScan() {
+        if (autoScanInterval) {
+            clearInterval(autoScanInterval);
+            autoScanInterval = null;
+        }
+        autoScan = false;
+        document.getElementById('auto-toggle').classList.remove('on');
+    }
+
+    // ── Helpers ────────────────────────────────────────────────────────────────
+    function scrollToBottom() {
+        const el = document.getElementById('chat-messages');
+        el.scrollTop = el.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function stringToColor(str) {
+        const colors = ['#6c63ff','#ff6584','#43e97b','#f7971e','#38b2f8','#ed64a6','#68d391','#f6ad55'];
+        let hash = 0;
+        for (let i = 0; i < str.length; i++) {
+            hash = str.charCodeAt(i) + ((hash << 5) - hash);
+        }
+        return colors[Math.abs(hash) % colors.length];
+    }
+
+    let toastTimer = null;
+    function showToast(msg, type = '') {
+        const el = document.getElementById('toast');
+        el.textContent  = msg;
+        el.className    = `show ${type}`;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.classList.remove('show'); }, 3000);
+    }
+    
+    function sendToChat()
+    {
+    var message = document.getElementById("sign_mssg").innerHTML;
+    document.getElementById("chat-input").value=message;
+    document.getElementById("main_send_button").click();
+    
+    }
+    
+    function clearMsg()
+    {
+    document.getElementById("sign_mssg").innerHTML = "";
+    }
+</script>
+</body>
+</html>
